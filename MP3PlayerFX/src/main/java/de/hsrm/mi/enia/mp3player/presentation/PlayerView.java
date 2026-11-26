@@ -22,6 +22,7 @@ public class PlayerView extends StackPane {
 
     public PlayerView(MP3Player player, Runnable showPlayer, Runnable showPlaylist) {
         this.player = player;
+        getStyleClass().add("player-view");
         coverPane = new CoverPane();
         progressPane = new ProgressPane(player);
         controlPane = new ControlPane(player);
@@ -31,10 +32,13 @@ public class PlayerView extends StackPane {
 
         // Ebene 1: der eigentliche Inhalt
         BorderPane content = new BorderPane();
-        content.setTop(new NavigationBar(true, showPlayer, showPlaylist));
+        // die Navigation reicht bis an den Fensterrand, darunter 16 px Abstand
+        NavigationBar navigationBar = new NavigationBar(true, showPlayer, showPlaylist);
+        BorderPane.setMargin(navigationBar, new Insets(0, -16, 16, -16));
+        content.setTop(navigationBar);
         content.setCenter(coverPane);
         content.setBottom(bottom);
-        content.setPadding(new Insets(8, 16, 16, 16));
+        content.setPadding(new Insets(0, 16, 16, 16));
 
         // Ebene 2: Fehlermeldungen
         snackBar = new SnackBar();

@@ -12,8 +12,6 @@ import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 
 /**
  * Coverbild mit Titel und Interpret des aktuellen Songs.
@@ -23,34 +21,40 @@ public class CoverPane extends BorderPane {
 
     private ImageView coverView;
     private ImageViewPane coverViewPane;
-    // wird angezeigt, wenn der Song kein Coverbild hat
+    // wird angezeigt, wenn der Song kein Coverbild hat (Icon aus application.css)
     private Label placeholder;
     private Label titleLabel;
     private Label artistLabel;
     private Track shownTrack;
 
     public CoverPane() {
+        getStyleClass().add("cover-pane");
+
         coverView = new ImageView();
         coverView.setPreserveRatio(true);
         coverView.setSmooth(true);
         // ImageView skaliert nicht von selbst mit, daher in die ImageViewPane einbetten
         coverViewPane = new ImageViewPane(coverView);
 
-        placeholder = new Label("♪");
-        placeholder.setFont(Font.font(96));
-        placeholder.setStyle("-fx-text-fill: #9e9e9e;");
+        placeholder = new Label();
+        placeholder.setId("cover-placeholder");
 
         StackPane imageArea = new StackPane(placeholder, coverViewPane);
+        imageArea.getStyleClass().add("cover-card");
+        imageArea.setPadding(new Insets(16));
         imageArea.setMinSize(0, 0);
 
         titleLabel = new Label();
-        titleLabel.setFont(Font.font(null, FontWeight.BOLD, 18));
+        titleLabel.getStyleClass().add("song-title");
         artistLabel = new Label();
-        artistLabel.setFont(Font.font(14));
+        artistLabel.getStyleClass().add("song-artist");
+        // lange Titel werden mit "..." gekuerzt, statt das Fenster breiter zu druecken
+        titleLabel.setMinWidth(0);
+        artistLabel.setMinWidth(0);
 
         VBox info = new VBox(4, titleLabel, artistLabel);
         info.setAlignment(Pos.CENTER);
-        info.setPadding(new Insets(12, 0, 0, 0));
+        info.setPadding(new Insets(16, 0, 0, 0));
 
         setCenter(imageArea);
         setBottom(info);

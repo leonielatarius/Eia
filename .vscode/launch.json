@@ -11,6 +11,14 @@
         },
         {
             "type": "java",
+            "name": "Controller-Demo (Uebung 6, Teil 1)",
+            "request": "launch",
+            "mainClass": "de.hsrm.mi.enia.controllerdemo.ControllerDemoStarter",
+            "projectName": "MP3PlayerFX",
+            "cwd": "${workspaceFolder}/MP3PlayerFX"
+        },
+        {
+            "type": "java",
             "name": "Konsolen-Player (Uebung 1 & 2)",
             "request": "launch",
             "mainClass": "KeyboardController",

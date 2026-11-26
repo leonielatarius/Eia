@@ -7,6 +7,7 @@ import de.hsrm.mi.enia.mp3player.business.MP3Player;
 import de.hsrm.mi.enia.mp3player.business.Playlist;
 import de.hsrm.mi.enia.mp3player.business.PlaylistManager;
 import de.hsrm.mi.enia.mp3player.business.Track;
+import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -21,8 +22,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 import javafx.stage.FileChooser;
 
 /**
@@ -31,6 +30,9 @@ import javafx.stage.FileChooser;
  * Ebene (StackPane) ueber dem Inhalt.
  */
 public class PlaylistView extends StackPane {
+
+    // eigene Pseudo-Klasse fuer die Zeile des gerade gespielten Songs
+    private static final PseudoClass CURRENT = PseudoClass.getPseudoClass("current");
 
     private MP3Player player;
     private PlaylistManager playlistManager;
@@ -47,10 +49,14 @@ public class PlaylistView extends StackPane {
         this.player = player;
         this.playlistManager = playlistManager;
 
+        getStyleClass().add("playlist-view");
+
         nameLabel = new Label();
-        nameLabel.setFont(Font.font(null, FontWeight.BOLD, 18));
+        nameLabel.getStyleClass().add("headline");
         nameLabel.setMinWidth(0);
-        Button openButton = new Button("Playlist oeffnen …");
+        Button openButton = new Button("Playlist oeffnen");
+        openButton.getStyleClass().add("text-button");
+        openButton.setId("open-playlist-button");
         openButton.setMinWidth(Button.USE_PREF_SIZE);
         openButton.setOnAction(e -> openPlaylist());
         HBox spacer = new HBox();
@@ -72,10 +78,12 @@ public class PlaylistView extends StackPane {
 
         // Ebene 1: der eigentliche Inhalt
         BorderPane content = new BorderPane();
-        content.setTop(new VBox(new NavigationBar(false, showPlayer, showPlaylist), header));
+        NavigationBar navigationBar = new NavigationBar(false, showPlayer, showPlaylist);
+        VBox.setMargin(navigationBar, new Insets(0, -16, 16, -16));
+        content.setTop(new VBox(navigationBar, header));
         content.setCenter(listView);
         content.setBottom(controlPane);
-        content.setPadding(new Insets(8, 16, 16, 16));
+        content.setPadding(new Insets(0, 16, 16, 16));
 
         // Ebene 2: Fehlermeldungen
         snackBar = new SnackBar();
@@ -120,10 +128,14 @@ public class PlaylistView extends StackPane {
         }
     }
 
-    /** Eine Zeile der Liste: Titel, Interpret und Laenge; der aktuelle Song fett mit ▶. */
+    /**
+     * Eine Zeile der Liste: Titel, Interpret und Laenge. Der aktuelle Song bekommt
+     * die Pseudo-Klasse :current, das Hervorheben uebernimmt application.css.
+     */
     private class TrackCell extends ListCell<Track> {
 
         TrackCell() {
+            getStyleClass().add("track-cell");
             // verhindert horizontales Scrollen bei langen Titeln, sie werden stattdessen gekuerzt
             setPrefWidth(0);
             setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
@@ -139,20 +151,22 @@ public class PlaylistView extends StackPane {
         protected void updateItem(Track track, boolean empty) {
             super.updateItem(track, empty);
             if (empty || track == null) {
+                pseudoClassStateChanged(CURRENT, false);
                 setGraphic(null);
                 return;
             }
-            boolean current = getIndex() == player.getCurrentIndex();
+            pseudoClassStateChanged(CURRENT, getIndex() == player.getCurrentIndex());
 
-            Label title = new Label((current ? "▶  " : "") + track.getTitle());
-            title.setFont(Font.font(null, current ? FontWeight.BOLD : FontWeight.NORMAL, 14));
+            Label title = new Label(track.getTitle());
+            title.getStyleClass().add("track-title");
             Label artist = new Label(track.getArtist().isEmpty() ? "Unbekannter Interpret" : track.getArtist());
-            artist.setStyle("-fx-text-fill: #757575;");
+            artist.getStyleClass().add("track-artist");
             VBox texts = new VBox(2, title, artist);
             texts.setMinWidth(0);
             HBox.setHgrow(texts, Priority.ALWAYS);
 
             Label length = new Label(Track.formatTime(track.getLength()));
+            length.getStyleClass().add("track-length");
             length.setMinWidth(Label.USE_PREF_SIZE);
 
             HBox row = new HBox(8, texts, length);

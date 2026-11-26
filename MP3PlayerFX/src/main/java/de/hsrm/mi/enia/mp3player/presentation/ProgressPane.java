@@ -22,9 +22,17 @@ public class ProgressPane extends HBox {
         super(8);
         this.player = player;
         setAlignment(Pos.CENTER);
+        getStyleClass().add("progress-pane");
 
         positionLabel = new Label("0:00");
         lengthLabel = new Label("0:00");
+        positionLabel.getStyleClass().add("time-label");
+        lengthLabel.getStyleClass().add("time-label");
+        // feste Mindestbreite, damit der Slider nicht springt, wenn die Zeit laenger wird
+        positionLabel.setMinWidth(36);
+        lengthLabel.setMinWidth(36);
+        positionLabel.setAlignment(Pos.CENTER_RIGHT);
+
         slider = new Slider(0, 1, 0);
         slider.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(slider, Priority.ALWAYS);

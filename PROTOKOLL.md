@@ -8,6 +8,8 @@ This file documents the project step by step. New explanations are added at the 
 2. [Entry 2 – The M3U playlist file default.m3u (2026-10-28)](#entry-2--the-m3u-playlist-file-defaultm3u-2026-10-28)
 3. [Entry 3 – Übung 3 & 4: JavaFX user interface (2026-11-04)](#entry-3--übung-3--4-javafx-user-interface-2026-11-04)
 4. [Entry 4 – Review against the exercise sheets, start problems fixed (2026-11-12)](#entry-4--review-against-the-exercise-sheets-start-problems-fixed-2026-11-12)
+5. [Entry 5 – Übung 5: Layout & Skinning (2026-11-26)](#entry-5--übung-5-layout--skinning-2026-11-26)
+6. [Entry 6 – Übung 6: Controller (2026-11-26)](#entry-6--übung-6-controller-2026-11-26)
 
 ---
 
@@ -434,3 +436,157 @@ Scene
 - **Why is each main view a `StackPane`?** So the view can be the scene root *and* still have layers: the content at the bottom, the error message on top.
 - **Why does each view have its own `SnackBar` and `NavigationBar`?** A JavaFX node can only have one parent. Two instances of the same reusable component is the normal way.
 - **Why is the build folder outside OneDrive?** OneDrive locks files while syncing them, and Gradle has to delete and rewrite the build folder on every build.
+
+---
+
+## Entry 5 – Übung 5: Layout & Skinning (2026-11-26)
+
+### What the sheet asks
+1. **Layout first, in Java:** spacing, alignment and how elements grow are set with the JavaFX API (`setSpacing`, `setAlignment`, `setPadding`, `HBox.setHgrow`, …). CSS can still override them.
+2. **Appearance in `application.css`:** colours, shapes, fonts, icons. CSS rules are linked through class names, **style classes** set in code, and **ids**.
+3. **Icons in an asset folder**, one subfolder per button, with an icon for every state (pseudo-class) of the button. Icons from Material Design.
+
+### Project structure (new parts)
+```
+MP3PlayerFX/src/main/resources/
+├── application.css                  all styling
+└── assets/icons/
+    ├── shuffle/    normal.png  hover.png  pressed.png  disabled.png  selected.png
+    ├── repeat/     normal.png  hover.png  pressed.png  disabled.png  selected.png
+    ├── skip-back/  normal.png  hover.png  pressed.png  disabled.png
+    ├── stop/       normal.png  hover.png  pressed.png  disabled.png
+    ├── skip/       normal.png  hover.png  pressed.png  disabled.png
+    ├── play/       normal.png          (white, sits on the round blue button)
+    ├── pause/      normal.png
+    ├── volume/     normal.png
+    ├── open-playlist/      normal.png
+    └── cover-placeholder/  normal.png  (shown when a song has no cover)
+```
+The icons are the official **Material Icons** shapes (Apache 2.0 licence), rendered once as PNG files in each state's colour (grey = normal, indigo = hover/selected, dark indigo = pressed, light grey = disabled).
+
+`MP3PlayerGUI` loads the stylesheet:
+```java
+scene.getStylesheets().add(getClass().getResource("/application.css").toExternalForm());
+```
+Paths in the CSS (`url("assets/icons/play/normal.png")`) are relative to the CSS file.
+
+### How `application.css` is organised
+1. **Colours and font** in `.root`: own colour variables (*looked-up colours*) such as `-primary: #3F51B5` (Indigo), `-text-secondary`, … Every other rule uses these names, so changing the colour scheme means changing one line.
+2. **Standard elements** (sheet: "alle Standard-GUI-Elemente … neues Skinning"): `.slider` (thin track, round thumb), `.list-view` / `.list-cell` (card with shadow, no zebra stripes), `.scroll-bar` (thin, no arrows), `.tooltip`.
+3. **Style classes** set in code with `getStyleClass().add(...)`:
+
+| Style class | Used for | Look |
+|---|---|---|
+| `icon-button` | all player buttons | transparent background, round highlight on hover/pressed (the example from the lecture) |
+| `nav-tab`, `nav-bar` | Player/Playlist tabs | flat, active tab blue with underline |
+| `text-button` | "Playlist oeffnen" | Material text button: no frame, blue bold text |
+| `song-title`, `song-artist`, `headline`, `time-label`, `track-*` | texts | size, weight, colour |
+| `cover-card` | cover area | white card with rounded corners and shadow |
+| `snackbar` | error messages | dark bar (moved out of the Java code) |
+
+4. **Ids** for single elements, mainly the icons. Every button has an id (`setId("shuffle-button")`), and the CSS has one rule per **pseudo-class**:
+```css
+#shuffle-button          { -fx-graphic: url("assets/icons/shuffle/normal.png"); }
+#shuffle-button:hover    { -fx-graphic: url("assets/icons/shuffle/hover.png"); }
+#shuffle-button:selected { -fx-graphic: url("assets/icons/shuffle/selected.png"); }
+#shuffle-button:pressed  { -fx-graphic: url("assets/icons/shuffle/pressed.png"); }
+#shuffle-button:disabled { -fx-graphic: url("assets/icons/shuffle/disabled.png"); }
+```
+The order matters: with the same specificity, the later rule wins. So "pressed" beats "selected", and "selected" beats "hover".
+
+### Own pseudo-classes
+JavaFX lets you define your own pseudo-classes, which the CSS can then use like `:hover`:
+- **`:playing`** on the play button (`ControlPane`): `playButton.pseudoClassStateChanged(PLAYING, player.isPlaying())`. The CSS rule `#play-button:playing` swaps in the pause icon. Before, the Java code changed the button **text** to ▶/⏸; now Java only says *which state* the button is in, and the CSS decides *what it looks like*.
+- **`:current`** on the playlist row of the song that is playing (`PlaylistView.TrackCell`): CSS gives it a blue bar on the left and a bold blue title. Before, the Java code set the font and added a "▶" to the text.
+
+### What was moved out of the Java code
+All `setFont(...)` and `setStyle(...)` calls are gone (checked: none are left in `src/main/java`). The Unicode symbols (⇄ ⏮ ▶ ⏹ ⏭ ↻ 🔈 ♪) were replaced by the icon PNGs.
+
+### Layout changes (in Java, as the sheet asks)
+- The navigation bar now spans the whole window width (negative margin against the view padding), with 16 px space below it.
+- Long song titles end with "…" instead of pushing the window wider (`setMinWidth(0)`).
+- Time labels have a fixed minimum width, so the progress slider doesn't jump when the time gets longer.
+- Buttons can't be squeezed smaller than their icon (`setMinSize(USE_PREF_SIZE, …)`).
+- Minimum window width is now **380 px**. With the bigger icons, the control bar needs this much room.
+
+Tested at 420×640 (start size), 380×480 (minimum) and 900×560 (wide): everything fits, the cover card grows, the play buttons stay centred. Also tested: hover (icon turns blue), shuffle on (`:selected`), playing song (`:playing` → pause icon, `:current` row highlighted). The highlighted row also fixes the old contrast problem: the grey artist text on the blue selection bar was hard to read.
+
+### Possible questions
+- **Why PNGs per state and not one icon recoloured?** The sheet asks for an icon per pseudo-class in the asset folder. JavaFX can't recolour an image by CSS, so each state has its own image.
+- **Why ids for icons, but style classes for the rest?** A style class describes a *group* (all icon buttons look alike). An id is *one specific* element (only the shuffle button has the shuffle icon).
+- **Why is the layout in Java and not in CSS?** The sheet says so: layout is part of the component's structure. CSS could still override it (e.g. `-fx-padding`), but colours and icons belong only in CSS.
+- **What is a looked-up colour?** A variable defined in `.root` (e.g. `-primary`) that other rules use by name. Like a constant in Java.
+
+---
+
+## Entry 6 – Übung 6: Controller (2026-11-26)
+
+### What the sheet asks
+1. **Try the three usual controller forms** in a small app with two buttons: a stateless controller as a **lambda**, a stateful controller as an **anonymous class** (counts clicks), and a stateful, resettable controller as a **member class** reachable through a variable, with a second button that resets it.
+2. **Connect the business logic:** the app creates the business objects and hands them to the controllers. Resources are freed when the app closes.
+3. **Player listeners:** Skip, Skip back and Stop are stateless. **Play/Pause is stateful**: it switches between play and pause function and symbol. Stop must reset the play button.
+
+### Part 1: the controller demo
+New package `de.hsrm.mi.enia.controllerdemo` (kept apart from the player):
+- [ControllerDemo.java](MP3PlayerFX/src/main/java/de/hsrm/mi/enia/controllerdemo/ControllerDemo.java): the app with "0 Klicks" and "Reset".
+- [ControllerDemoStarter.java](MP3PlayerFX/src/main/java/de/hsrm/mi/enia/controllerdemo/ControllerDemoStarter.java): `main()`, like `StarterApp` (a class that doesn't extend `Application`, so JavaFX starts from the classpath).
+
+**Start it:** VS Code → Run and Debug → "Controller-Demo (Uebung 6, Teil 1)", or in `MP3PlayerFX`: `.\gradlew runControllerDemo`. The output appears in the console.
+
+All three controllers listen to the same count button. `addEventHandler` lets one button have several listeners; `setOnAction` would allow only one.
+
+| Form | Code | State | Can be reset? |
+|---|---|---|---|
+| Lambda | `e -> System.out.println("Lambda-Controller aufgerufen")` | none | nothing to reset |
+| Anonymous class | `new EventHandler<ActionEvent>() { private int clicks; … }` | `clicks` | **no**: there is no variable and no class name to reach it |
+| Member class | `private class ClickCounter implements EventHandler<ActionEvent>`, stored in the field `clickCounter` | `clicks` | **yes**: `resetButton.setOnAction(e -> clickCounter.reset())` |
+
+Tested: 3 clicks, Reset, 1 click → console:
+```
+Anonyme Klasse: 4 Klicks (wird nie zurueckgesetzt)
+Member-Klasse: 1 Klicks
+```
+and the button says "1 Klick". This shows the difference: only the member class can be reached from outside.
+
+The member class can also use the outer class's fields (`countButton.setText(...)`), because a non-static inner class always belongs to an object of the outer class.
+
+### Part 2: listeners in the player (`ControlPane`)
+The sheet says the listeners of complex UI components are defined **directly in the view**. So they are in [ControlPane.java](MP3PlayerFX/src/main/java/de/hsrm/mi/enia/mp3player/presentation/ControlPane.java):
+
+| Button | Listener form | Why |
+|---|---|---|
+| Skip, Skip back | lambda `e -> player.skip()` | stateless, one business method |
+| Shuffle, Repeat | lambda | stateless; the toggle button itself holds on/off |
+| Stop | lambda `e -> { player.stop(); playPauseController.reset(); }` | stateless, but resets the play button (sheet: "muss sich der Play-Button … zurücksetzen") |
+| Play/Pause | member class `PlayPauseController` | **stateful**: field `playing` decides what a click does and which symbol is shown |
+
+```java
+private class PlayPauseController implements EventHandler<ActionEvent> {
+    private boolean playing = false;   // false: shows Play, true: shows Pause
+
+    public void handle(ActionEvent event) {
+        if (playing) player.pause(); else player.play();
+        setPlaying(player.isPlaying());   // play() can fail, e.g. empty playlist
+    }
+    public void reset() { setPlaying(false); }          // called by Stop
+    public void setPlaying(boolean playing) { … }       // symbol via :playing, tooltip "Play"/"Pause"
+}
+```
+- **Why a member class and not an anonymous class?** The Stop listener has to reset it, so it must be reachable through a variable (`playPauseController`), exactly like the click counter in part 1.
+- **Why not just `playing = !playing`?** If the playlist is empty, `play()` does nothing. The button asks the player whether it really plays.
+- The symbol is changed through the pseudo-class `:playing` from Übung 5, so the Java code still doesn't contain any icons.
+
+**Note from the sheet:** right now Stop has to reset the play button "from outside". The state can also change without a click (song ends, last song of the playlist, click in the other view's ControlPane). That's why `ControlPane.update()`, called by the timeline every 200 ms, calls `playPauseController.setPlaying(player.isPlaying())`. The sheet announces that a later exercise will **observe** the state (properties/listeners), so this polling can then go away.
+
+Tested: Play → pause symbol, song runs (0:03); Stop → play symbol, position 0:00.
+
+### Business logic and freeing resources (already in place)
+- `MP3PlayerGUI.init()` creates `PlaylistManager` and `MP3Player`, and hands the player to the views and from there into the controllers (constructor `ControlPane(MP3Player player)`).
+- `MP3PlayerGUI.stop()` is called when the window is closed: it stops the update timeline and calls `player.close()`, which pauses the music and ends Minim (`minim.stop()`). Tested: closing the window while a song is playing ends the process.
+- The console control (`KeyboardController`) isn't used in the JavaFX project; only the archived console version in `Player/` (Übung 1 & 2) still has it.
+
+### Possible questions
+- **When lambda, when anonymous class, when member class?** Lambda: no state, short. Anonymous class: own state, but used in only one place and never needed from outside. Member class: own state *and* other code needs to reach it (reset), or it is used more than once.
+- **Why can a lambda not count clicks?** A lambda has no fields. It can only use effectively final local variables, which it can't change.
+- **What is the event source, what is the listener?** The button is the source; it creates an `ActionEvent` and calls `handle()` on every registered listener.
+- **`setOnAction` vs. `addEventHandler`?** `setOnAction` sets exactly one handler (replacing the old one). `addEventHandler` adds one more.

@@ -53,3 +53,11 @@ repositories {
     mavenCentral()
 }
 
+
+// Uebung 6, Teil 1: kleine Demo der Controller-Arten (./gradlew runControllerDemo)
+tasks.register('runControllerDemo', JavaExec) {
+    group = 'application'
+    description = 'Startet die Controller-Demo (Lambda, anonyme Klasse, Member-Klasse)'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'de.hsrm.mi.enia.controllerdemo.ControllerDemoStarter'
+}

@@ -7,7 +7,7 @@ import javafx.scene.control.Slider;
 import javafx.scene.layout.HBox;
 
 /**
- * Lautstaerkeregler (0-100 %).
+ * Lautstaerkeregler (0-100 %). Das Lautsprecher-Icon kommt aus application.css.
  */
 public class VolumePane extends HBox {
 
@@ -18,8 +18,10 @@ public class VolumePane extends HBox {
         super(4);
         this.player = player;
         setAlignment(Pos.CENTER);
+        getStyleClass().add("volume-pane");
 
-        Label icon = new Label("🔈");
+        Label icon = new Label();
+        icon.setId("volume-icon");
         slider = new Slider(0, 100, player.getVolume() * 100);
         slider.setPrefWidth(100);
         // bei schmalem Fenster darf der Regler schrumpfen

@@ -51,6 +51,8 @@ public class MP3PlayerGUI extends Application {
 
         // eine der Haupt-Views ist die Root der Szene
         scene = new Scene(playerView, 420, 640);
+        // Erscheinungsbild (Farben, Schrift, Icons) kommt aus dem Stylesheet
+        scene.getStylesheets().add(getClass().getResource("/application.css").toExternalForm());
 
         playlistManager.setErrorHandler(this::showMessage);
         player.setErrorHandler(this::showMessage);
@@ -70,7 +72,8 @@ public class MP3PlayerGUI extends Application {
         playlistView.update();
 
         primaryStage.setTitle("MP3 Player");
-        primaryStage.setMinWidth(340);
+        // so breit, dass die Bedienleiste mit allen Icons immer ganz hineinpasst
+        primaryStage.setMinWidth(380);
         primaryStage.setMinHeight(480);
         primaryStage.setScene(scene);
         primaryStage.show();

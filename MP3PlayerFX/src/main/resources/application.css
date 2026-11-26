@@ -1,0 +1,319 @@
+/*
+ * Skinning des MP3-Players (Uebung 5), angelehnt an Google Material Design.
+ * Das Layout (Abstaende, Ausrichtung, Wachsen) ist im Java-Code gesetzt,
+ * hier steht nur das Erscheinungsbild: Farben, Schrift, Formen, Icons.
+ *
+ * Aufbau:
+ *   1. Farben und Schrift (gelten fuer alles)
+ *   2. Standard-Elemente (Slider, ListView, ScrollBar, Tooltip)
+ *   3. Style-Klassen (icon-button, nav-tab, text-button, ...)
+ *   4. Einzelne Elemente ueber ihre Id (Icons pro Button und Zustand)
+ */
+
+/* ---------- 1. Farben und Schrift ---------- */
+
+.root {
+    /* eigene Farbvariablen (looked-up colors), ueberall per Name nutzbar */
+    -primary: #3F51B5;          /* Indigo 500 */
+    -primary-dark: #283593;     /* Indigo 800 */
+    -primary-light: #E8EAF6;    /* Indigo 50  */
+    -primary-hover: rgba(63, 81, 181, 0.08);
+    -primary-pressed: rgba(63, 81, 181, 0.16);
+    -surface: #FFFFFF;
+    -background: #FAFAFA;
+    -divider: #E0E0E0;
+    -text-primary: #212121;
+    -text-secondary: #757575;
+
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-background-color: -background;
+    /* Modena-Akzentfarben auf die Primaerfarbe umstellen */
+    -fx-accent: -primary;
+    -fx-focus-color: -primary;
+    -fx-faint-focus-color: transparent;
+}
+
+.label {
+    -fx-text-fill: -text-primary;
+}
+
+/* ---------- 2. Standard-Elemente ---------- */
+
+/* Slider: duenne Spur, runder Griff in der Primaerfarbe */
+.slider .track {
+    -fx-background-color: #C5CAE9;
+    -fx-background-insets: 0;
+    -fx-background-radius: 2;
+    -fx-pref-height: 4;
+    -fx-padding: 2;
+}
+
+.slider .thumb {
+    -fx-background-color: -primary;
+    -fx-background-insets: 0;
+    -fx-background-radius: 7;
+    -fx-padding: 7;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.25), 3, 0, 0, 1);
+}
+
+.slider .thumb:hover {
+    -fx-background-color: -primary-dark;
+}
+
+.slider .thumb:pressed {
+    -fx-scale-x: 1.2;
+    -fx-scale-y: 1.2;
+}
+
+/* ListView als Karte, Zeilen ohne Zebra-Streifen */
+.list-view {
+    -fx-background-color: -surface;
+    -fx-background-insets: 0;
+    -fx-background-radius: 8;
+    -fx-padding: 4 0 4 0;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.15), 6, 0, 0, 1);
+}
+
+.list-view:focused {
+    -fx-background-insets: 0;
+}
+
+.list-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 8 16 8 16;
+}
+
+.list-cell:filled:hover {
+    -fx-background-color: #F5F5F5;
+}
+
+.list-cell:filled:selected {
+    -fx-background-color: -primary-light;
+}
+
+/* schmale, flache Scrollbar */
+.scroll-bar {
+    -fx-background-color: transparent;
+}
+
+.scroll-bar .thumb {
+    -fx-background-color: #BDBDBD;
+    -fx-background-insets: 2;
+    -fx-background-radius: 4;
+}
+
+.scroll-bar .increment-button,
+.scroll-bar .decrement-button {
+    -fx-padding: 0;
+}
+
+.scroll-bar .increment-arrow,
+.scroll-bar .decrement-arrow {
+    -fx-shape: " ";
+    -fx-padding: 0;
+}
+
+.tooltip {
+    -fx-background-color: #616161;
+    -fx-background-radius: 4;
+    -fx-text-fill: white;
+    -fx-font-size: 12px;
+}
+
+/* ---------- 3. Style-Klassen ---------- */
+
+/* alle Icon-Buttons: transparenter, runder Hintergrund, nur das Icon ist sichtbar */
+.icon-button {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 50;
+    -fx-padding: 5;
+    -fx-cursor: hand;
+}
+
+.icon-button:hover {
+    -fx-background-color: -primary-hover;
+}
+
+.icon-button:pressed {
+    -fx-background-color: -primary-pressed;
+}
+
+.icon-button:selected {
+    -fx-background-color: -primary-light;
+}
+
+/* Tabs der Navigationsleiste: flach, aktiver Tab mit Unterstrich */
+.nav-bar {
+    -fx-border-color: transparent transparent -divider transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.nav-tab {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0 0 2 0;
+    -fx-padding: 10 0 10 0;
+    -fx-text-fill: -text-secondary;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.nav-tab:hover {
+    -fx-background-color: -primary-hover;
+}
+
+.nav-tab:selected {
+    -fx-text-fill: -primary;
+    -fx-border-color: -primary;
+}
+
+/* Text-Button (Material "text button"): ohne Rahmen, Schrift in der Primaerfarbe */
+.text-button {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+    -fx-padding: 6 10 6 8;
+    -fx-text-fill: -primary;
+    -fx-font-weight: bold;
+    -fx-graphic-text-gap: 6;
+    -fx-cursor: hand;
+}
+
+.text-button:hover {
+    -fx-background-color: -primary-hover;
+}
+
+.text-button:pressed {
+    -fx-background-color: -primary-pressed;
+}
+
+/* Texte */
+.headline {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+}
+
+.song-title {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+}
+
+.song-artist {
+    -fx-font-size: 14px;
+    -fx-text-fill: -text-secondary;
+}
+
+.time-label {
+    -fx-font-size: 12px;
+    -fx-text-fill: -text-secondary;
+}
+
+/* Cover als Karte mit Schatten */
+.cover-card {
+    -fx-background-color: -surface;
+    -fx-background-radius: 8;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.2), 10, 0, 0, 2);
+}
+
+/* Zeilen der Playlist */
+.track-title {
+    -fx-font-size: 14px;
+}
+
+.track-artist,
+.track-length {
+    -fx-font-size: 12px;
+    -fx-text-fill: -text-secondary;
+}
+
+/* der gerade gespielte Song: eigene Pseudo-Klasse :current (gesetzt in PlaylistView) */
+.list-cell:current {
+    -fx-border-color: transparent transparent transparent -primary;
+    -fx-border-width: 0 0 0 3;
+}
+
+.list-cell:current .track-title {
+    -fx-text-fill: -primary;
+    -fx-font-weight: bold;
+}
+
+/* Fehlermeldungen (Material "Snackbar") */
+.snackbar {
+    -fx-background-color: #323232;
+    -fx-background-radius: 4;
+    -fx-padding: 12 16 12 16;
+    -fx-text-fill: white;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.3), 8, 0, 0, 2);
+}
+
+/* ---------- 4. Einzelne Elemente (Ids): Icons pro Button und Zustand ---------- */
+
+#shuffle-button          { -fx-graphic: url("assets/icons/shuffle/normal.png"); }
+#shuffle-button:hover    { -fx-graphic: url("assets/icons/shuffle/hover.png"); }
+#shuffle-button:selected { -fx-graphic: url("assets/icons/shuffle/selected.png"); }
+#shuffle-button:pressed  { -fx-graphic: url("assets/icons/shuffle/pressed.png"); }
+#shuffle-button:disabled { -fx-graphic: url("assets/icons/shuffle/disabled.png"); }
+
+#repeat-button           { -fx-graphic: url("assets/icons/repeat/normal.png"); }
+#repeat-button:hover     { -fx-graphic: url("assets/icons/repeat/hover.png"); }
+#repeat-button:selected  { -fx-graphic: url("assets/icons/repeat/selected.png"); }
+#repeat-button:pressed   { -fx-graphic: url("assets/icons/repeat/pressed.png"); }
+#repeat-button:disabled  { -fx-graphic: url("assets/icons/repeat/disabled.png"); }
+
+#skip-back-button          { -fx-graphic: url("assets/icons/skip-back/normal.png"); }
+#skip-back-button:hover    { -fx-graphic: url("assets/icons/skip-back/hover.png"); }
+#skip-back-button:pressed  { -fx-graphic: url("assets/icons/skip-back/pressed.png"); }
+#skip-back-button:disabled { -fx-graphic: url("assets/icons/skip-back/disabled.png"); }
+
+#stop-button          { -fx-graphic: url("assets/icons/stop/normal.png"); }
+#stop-button:hover    { -fx-graphic: url("assets/icons/stop/hover.png"); }
+#stop-button:pressed  { -fx-graphic: url("assets/icons/stop/pressed.png"); }
+#stop-button:disabled { -fx-graphic: url("assets/icons/stop/disabled.png"); }
+
+#skip-button          { -fx-graphic: url("assets/icons/skip/normal.png"); }
+#skip-button:hover    { -fx-graphic: url("assets/icons/skip/hover.png"); }
+#skip-button:pressed  { -fx-graphic: url("assets/icons/skip/pressed.png"); }
+#skip-button:disabled { -fx-graphic: url("assets/icons/skip/disabled.png"); }
+
+/* Play/Pause als runder "Floating Action Button"; :playing ist eine eigene
+   Pseudo-Klasse, die ControlPane setzt, solange Musik laeuft */
+#play-button {
+    -fx-graphic: url("assets/icons/play/normal.png");
+    -fx-background-color: -primary;
+    -fx-background-radius: 50;
+    -fx-padding: 8;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.3), 6, 0, 0, 2);
+}
+
+#play-button:hover {
+    -fx-background-color: #5C6BC0;
+}
+
+#play-button:pressed {
+    -fx-background-color: -primary-dark;
+}
+
+#play-button:disabled {
+    -fx-background-color: #BDBDBD;
+}
+
+#play-button:playing {
+    -fx-graphic: url("assets/icons/pause/normal.png");
+}
+
+#volume-icon {
+    -fx-graphic: url("assets/icons/volume/normal.png");
+}
+
+#open-playlist-button {
+    -fx-graphic: url("assets/icons/open-playlist/normal.png");
+}
+
+#cover-placeholder {
+    -fx-graphic: url("assets/icons/cover-placeholder/normal.png");
+}

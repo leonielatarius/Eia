@@ -2,6 +2,7 @@ package de.hsrm.mi.enia.mp3player.presentation;
 
 import java.io.ByteArrayInputStream;
 
+import de.hsrm.mi.enia.mp3player.business.MP3Player;
 import de.hsrm.mi.enia.mp3player.business.Track;
 import eia.ui.ImageViewPane;
 import javafx.geometry.Insets;
@@ -16,8 +17,17 @@ import javafx.scene.layout.VBox;
 /**
  * Coverbild mit Titel und Interpret des aktuellen Songs.
  * Das Bild waechst ueber die ImageViewPane mit der Fenstergroesse mit.
+ *
+ * Uebung 8 (Variante 1 "Daten setzen"): die CoverPane meldet sich am
+ * currentTrackProperty des Players an. Bei jedem Songwechsel bekommt sie das
+ * neue Track-Objekt und setzt Titel, Interpret und Cover ueber die Setter der
+ * UI-Elemente. Das passt, weil sich die Daten eines Tracks nicht aendern.
  */
 public class CoverPane extends BorderPane {
+
+    // eingebettete Cover haben oft 3000 px und mehr; beim Laden verkleinern,
+    // damit nicht jedes Bild viele MB Speicher belegt
+    private static final double MAX_COVER_SIZE = 600;
 
     private ImageView coverView;
     private ImageViewPane coverViewPane;
@@ -25,9 +35,8 @@ public class CoverPane extends BorderPane {
     private Label placeholder;
     private Label titleLabel;
     private Label artistLabel;
-    private Track shownTrack;
 
-    public CoverPane() {
+    public CoverPane(MP3Player player) {
         getStyleClass().add("cover-pane");
 
         coverView = new ImageView();
@@ -58,18 +67,12 @@ public class CoverPane extends BorderPane {
 
         setCenter(imageArea);
         setBottom(info);
-        show(null);
-    }
 
-    /** Zeigt die Daten des Tracks an; macht nichts, wenn er schon angezeigt wird. */
-    public void update(Track track) {
-        if (track != shownTrack) {
-            show(track);
-        }
+        // Songwechsel: Listener am Track-Property, Ausfuehrung im Application Thread
+        FxThread.observe(player.currentTrackProperty(), this::show);
     }
 
     private void show(Track track) {
-        shownTrack = track;
         if (track == null) {
             titleLabel.setText("Kein Song ausgewaehlt");
             artistLabel.setText("");
@@ -82,7 +85,9 @@ public class CoverPane extends BorderPane {
 
         Image cover = null;
         if (track.getCover() != null) {
-            cover = new Image(new ByteArrayInputStream(track.getCover()));
+            // verkleinert laden: Seitenverhaeltnis bleibt, glatte Skalierung
+            cover = new Image(new ByteArrayInputStream(track.getCover()), MAX_COVER_SIZE, MAX_COVER_SIZE, true, true);
+            // z.B. WebP kann JavaFX nicht lesen -> Platzhalter anzeigen
             if (cover.isError()) {
                 cover = null;
             }

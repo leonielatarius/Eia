@@ -1,22 +1,23 @@
 package de.hsrm.mi.enia.mp3player.presentation;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.io.File;
+import java.util.function.Consumer;
 
 import de.hsrm.mi.enia.mp3player.business.MP3Player;
 import de.hsrm.mi.enia.mp3player.business.PlaylistManager;
-import javafx.animation.Animation;
-import javafx.animation.KeyFrame;
-import javafx.animation.Timeline;
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
-import javafx.util.Duration;
 
 /**
  * JavaFX-Applikation. Erzeugt die Businessklassen und die beiden Haupt-Views
  * (Player, Playlist), verwaltet sie zentral und wechselt zwischen ihnen,
  * indem die jeweilige View als Root der Szene gesetzt wird.
+ *
+ * Seit Uebung 8 gibt es keine Timeline mehr, die den Player regelmaessig
+ * abfragt: die Views melden sich an den Properties des Players an und werden
+ * bei jeder Aenderung informiert.
  */
 public class MP3PlayerGUI extends Application {
 
@@ -26,50 +27,38 @@ public class MP3PlayerGUI extends Application {
 
     private MP3Player player;
     private PlaylistManager playlistManager;
+    private PlaylistLoader playlistLoader;
     private PlayerView playerView;
     private PlaylistView playlistView;
     private Scene scene;
-    private Timeline updateTimeline;
-    // Meldungen aus init(), bevor es eine View gibt, die sie anzeigen kann
-    private List<String> startupMessages = new ArrayList<>();
 
     @Override
     public void init() {
-        // Initialisierung der Businessklassen
+        // Initialisierung der Businessklassen. Die Playlist wird hier noch NICHT
+        // geladen: das passiert nebenlaeufig in start() (Uebung 7), weil eine
+        // FX-Task den Application Thread braucht, den es in init() noch nicht gibt.
         playlistManager = new PlaylistManager();
         player = new MP3Player();
-        playlistManager.setErrorHandler(startupMessages::add);
-        player.setErrorHandler(startupMessages::add);
-        player.setPlaylist(playlistManager.getDefaultPlaylist(PLAYLIST_DIRS));
     }
 
     @Override
     public void start(Stage primaryStage) throws Exception {
+        // Meldungen der Businessklassen koennen aus anderen Threads kommen
+        // (Abspiel-Thread, Playlist-Laden). Die View darf aber nur im
+        // Application Thread geaendert werden -> mit Platform.runLater einreihen.
+        Consumer<String> threadSafeMessage = message -> Platform.runLater(() -> showMessage(message));
+        playlistManager.setErrorHandler(threadSafeMessage);
+        player.setErrorHandler(threadSafeMessage);
+        playlistLoader = new PlaylistLoader(player, playlistManager, this::showMessage);
+
         // die Haupt-Views werden hier zentral erzeugt und verwaltet
         playerView = new PlayerView(player, this::showPlayerView, this::showPlaylistView);
-        playlistView = new PlaylistView(player, playlistManager, this::showPlayerView, this::showPlaylistView);
+        playlistView = new PlaylistView(player, playlistLoader, this::showPlayerView, this::showPlaylistView);
 
         // eine der Haupt-Views ist die Root der Szene
         scene = new Scene(playerView, 420, 640);
         // Erscheinungsbild (Farben, Schrift, Icons) kommt aus dem Stylesheet
         scene.getStylesheets().add(getClass().getResource("/application.css").toExternalForm());
-
-        playlistManager.setErrorHandler(this::showMessage);
-        player.setErrorHandler(this::showMessage);
-        if (!startupMessages.isEmpty()) {
-            showMessage(String.join("\n", startupMessages));
-        }
-
-        // Anzeige regelmaessig aktualisieren (Position, Songwechsel) und Songende erkennen
-        updateTimeline = new Timeline(new KeyFrame(Duration.millis(200), e -> {
-            player.update();
-            playerView.update();
-            playlistView.update();
-        }));
-        updateTimeline.setCycleCount(Animation.INDEFINITE);
-        updateTimeline.play();
-        playerView.update();
-        playlistView.update();
 
         primaryStage.setTitle("MP3 Player");
         // so breit, dass die Bedienleiste mit allen Icons immer ganz hineinpasst
@@ -77,6 +66,15 @@ public class MP3PlayerGUI extends Application {
         primaryStage.setMinHeight(480);
         primaryStage.setScene(scene);
         primaryStage.show();
+
+        // Standard-Playlist nebenlaeufig und schrittweise laden: das Fenster ist
+        // sofort da, die Songs erscheinen nach und nach
+        File defaultPlaylist = playlistManager.findDefaultPlaylist(PLAYLIST_DIRS);
+        if (defaultPlaylist != null) {
+            playlistLoader.loadM3u(defaultPlaylist);
+        } else {
+            showMessage("Keine default.m3u gefunden");
+        }
     }
 
     private void showPlayerView() {
@@ -99,9 +97,6 @@ public class MP3PlayerGUI extends Application {
     @Override
     public void stop() {
         // Beenden moeglicher Prozesse - z.B. das Abspielen von Songs
-        if (updateTimeline != null) {
-            updateTimeline.stop();
-        }
         player.close();
     }
 }

@@ -8,15 +8,17 @@ import javafx.scene.layout.HBox;
 
 /**
  * Lautstaerkeregler (0-100 %). Das Lautsprecher-Icon kommt aus application.css.
+ *
+ * Uebung 8: Slider -> Player ueber einen ChangeListener am valueProperty des
+ * Sliders; Player -> Slider ueber das volumeProperty des Players. So bleiben
+ * die beiden VolumePanes (Player- und Playlist-View) gleich.
  */
 public class VolumePane extends HBox {
 
-    private MP3Player player;
     private Slider slider;
 
     public VolumePane(MP3Player player) {
         super(4);
-        this.player = player;
         setAlignment(Pos.CENTER);
         getStyleClass().add("volume-pane");
 
@@ -28,13 +30,13 @@ public class VolumePane extends HBox {
         slider.setMinWidth(40);
         slider.valueProperty().addListener((obs, oldValue, newValue) -> player.volume(newValue.floatValue() / 100f));
 
-        getChildren().addAll(icon, slider);
-    }
+        // Aenderungen der Lautstaerke (z.B. aus der anderen View) uebernehmen
+        FxThread.observe(player.volumeProperty(), volume -> {
+            if (!slider.isPressed() && !slider.isValueChanging()) {
+                slider.setValue(volume.doubleValue() * 100);
+            }
+        });
 
-    public void update() {
-        // gleicht mehrere VolumePanes (Player- und Playlist-View) miteinander ab
-        if (!slider.isPressed() && !slider.isValueChanging()) {
-            slider.setValue(player.getVolume() * 100);
-        }
+        getChildren().addAll(icon, slider);
     }
 }

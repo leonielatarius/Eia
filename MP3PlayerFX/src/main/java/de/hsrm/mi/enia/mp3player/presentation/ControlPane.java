@@ -1,6 +1,7 @@
 package de.hsrm.mi.enia.mp3player.presentation;
 
 import de.hsrm.mi.enia.mp3player.business.MP3Player;
+import de.hsrm.mi.enia.mp3player.business.PlayerState;
 import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
@@ -21,6 +22,10 @@ import javafx.scene.layout.Region;
  * Die Listener sind direkt in dieser komplexen UI-Komponente definiert:
  * zustandslose als Lambda, der zustandsbehaftete Play/Pause-Listener als
  * Member-Klasse {@link PlayPauseController}.
+ *
+ * Uebung 8: die Anzeige folgt den Properties des Players (Zustand, Shuffle,
+ * Repeat, hasTracks). Endet z.B. der letzte Song, wechselt der Zustand auf
+ * STOPPED und der Play-Button zeigt von selbst wieder das Play-Icon.
  */
 public class ControlPane extends HBox {
 
@@ -31,7 +36,6 @@ public class ControlPane extends HBox {
     private ToggleButton shuffleButton;
     private Button playButton;
     private ToggleButton repeatButton;
-    private VolumePane volumePane;
     // ueber diese Variable koennen andere Listener (Stop) den Play-Button zuruecksetzen
     private PlayPauseController playPauseController;
 
@@ -64,7 +68,7 @@ public class ControlPane extends HBox {
             playPauseController.reset();
         });
 
-        volumePane = new VolumePane(player);
+        VolumePane volumePane = new VolumePane(player);
 
         // die Abstaende links und rechts wachsen mit, die Knoepfe bleiben in der Mitte
         Region leftSpacer = new Region();
@@ -74,6 +78,20 @@ public class ControlPane extends HBox {
 
         getChildren().addAll(shuffleButton, leftSpacer, skipBackButton, playButton, stopButton, skipButton,
                 rightSpacer, repeatButton, volumePane);
+
+        // ---- Uebung 8: Listener an den Properties des Players ----
+        // Zustand -> Play/Pause-Symbol und Funktion
+        FxThread.observe(player.stateProperty(),
+                state -> playPauseController.setPlaying(state == PlayerState.PLAYING));
+        // Shuffle/Repeat koennen auch in der anderen View umgeschaltet werden
+        FxThread.observe(player.shuffleProperty(), shuffleButton::setSelected);
+        FxThread.observe(player.repeatProperty(), repeatButton::setSelected);
+        // ohne Tracks sind die Abspielknoepfe deaktiviert (Icons :disabled aus dem CSS)
+        FxThread.observe(player.hasTracksProperty(), hasTracks -> {
+            for (ButtonBase button : new ButtonBase[] { skipBackButton, playButton, stopButton, skipButton }) {
+                button.setDisable(!hasTracks);
+            }
+        });
     }
 
     /** Gemeinsame Einstellungen aller Icon-Buttons: Style-Klasse, Id und Tooltip. */
@@ -85,18 +103,6 @@ public class ControlPane extends HBox {
         // die Groesse ergibt sich aus dem Icon, Buttons sollen nicht gestaucht werden
         button.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         return button;
-    }
-
-    /**
-     * Gleicht die Anzeige mit dem Player ab (wird regelmaessig von der GUI aufgerufen).
-     * Noetig, weil sich der Zustand auch ohne Klick aendern kann: Songende, letzter
-     * Song der Playlist oder ein Klick in der zweiten ControlPane der anderen View.
-     */
-    public void update() {
-        playPauseController.setPlaying(player.isPlaying());
-        shuffleButton.setSelected(player.isShuffle());
-        repeatButton.setSelected(player.isRepeat());
-        volumePane.update();
     }
 
     /**
@@ -116,8 +122,8 @@ public class ControlPane extends HBox {
             } else {
                 player.play();
             }
-            // nicht einfach umschalten: play() kann scheitern (z.B. leere Playlist)
-            setPlaying(player.isPlaying());
+            // das Symbol setzt der Listener am stateProperty, sobald der Player
+            // seinen Zustand wirklich gewechselt hat (play() kann scheitern)
         }
 
         /** Zurueck auf die Play-Funktion, z.B. nach Stop. */

@@ -2,14 +2,20 @@ package de.hsrm.mi.enia.mp3player.presentation;
 
 import de.hsrm.mi.enia.mp3player.business.MP3Player;
 import de.hsrm.mi.enia.mp3player.business.Track;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 
 /**
  * Aktuelle Position und Laenge des Songs mit einem Slider zum Spulen.
+ *
+ * Uebung 8: die Anzeige reagiert auf die Properties des Players
+ * (positionProperty, lengthProperty) statt sie regelmaessig abzufragen.
+ * Das Zeit-Label ist per Binding an den Slider gekoppelt.
  */
 public class ProgressPane extends HBox {
 
@@ -37,20 +43,37 @@ public class ProgressPane extends HBox {
         slider.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(slider, Priority.ALWAYS);
 
+        // Binding: das Label zeigt immer den Wert des Sliders als m:ss,
+        // auch waehrend der Benutzer zieht
+        positionLabel.textProperty().bind(Bindings.createStringBinding(
+                () -> Track.formatTime((long) slider.getValue() / 1000), slider.valueProperty()));
+
         // erst beim Loslassen spulen, nicht bei jedem Zwischenwert
-        slider.setOnMouseReleased(e -> player.seek((int) slider.getValue()));
+        slider.setOnMouseReleased(e -> seekToSlider());
+        // auch mit der Tastatur (Pfeiltasten auf dem fokussierten Slider)
+        slider.setOnKeyReleased(e -> {
+            if (e.getCode().isArrowKey() || e.getCode() == KeyCode.HOME || e.getCode() == KeyCode.END) {
+                seekToSlider();
+            }
+        });
+
+        // Laenge: neuer Song -> Skala und Label anpassen
+        FxThread.observe(player.lengthProperty(), length -> {
+            slider.setMax(Math.max(length.intValue(), 1));
+            lengthLabel.setText(Track.formatTime(length.intValue() / 1000));
+        });
+        // Abspielzeit: kommt alle 250 ms vom Player (Variante 1 des Blatts)
+        FxThread.observe(player.positionProperty(), position -> {
+            // waehrend der Benutzer zieht, nicht vom Player ueberschreiben lassen
+            if (!slider.isPressed() && !slider.isValueChanging()) {
+                slider.setValue(position.intValue());
+            }
+        });
 
         getChildren().addAll(positionLabel, slider, lengthLabel);
     }
 
-    public void update() {
-        int length = player.getLength();
-        slider.setMax(Math.max(length, 1));
-        // waehrend der Benutzer zieht, nicht vom Player ueberschreiben lassen
-        if (!slider.isPressed() && !slider.isValueChanging()) {
-            slider.setValue(player.getPosition());
-        }
-        positionLabel.setText(Track.formatTime((long) slider.getValue() / 1000));
-        lengthLabel.setText(Track.formatTime(length / 1000));
+    private void seekToSlider() {
+        player.seek((int) slider.getValue());
     }
 }

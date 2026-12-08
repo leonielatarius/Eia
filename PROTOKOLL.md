@@ -10,6 +10,9 @@ This file documents the project step by step. New explanations are added at the 
 4. [Entry 4 – Review against the exercise sheets, start problems fixed (2026-11-12)](#entry-4--review-against-the-exercise-sheets-start-problems-fixed-2026-11-12)
 5. [Entry 5 – Übung 5: Layout & Skinning (2026-11-26)](#entry-5--übung-5-layout--skinning-2026-11-26)
 6. [Entry 6 – Übung 6: Controller (2026-11-26)](#entry-6--übung-6-controller-2026-11-26)
+7. [Entry 7 – Cover display and ID3 tags (2026-12-08)](#entry-7--cover-display-and-id3-tags-2026-12-08)
+8. [Entry 8 – Übung 7: Concurrency (2026-12-08)](#entry-8--übung-7-concurrency-2026-12-08)
+9. [Entry 9 – Übung 8: Beans & Binding (2026-12-08)](#entry-9--übung-8-beans--binding-2026-12-08)
 
 ---
 
@@ -590,3 +593,158 @@ Tested: Play → pause symbol, song runs (0:03); Stop → play symbol, position 
 - **Why can a lambda not count clicks?** A lambda has no fields. It can only use effectively final local variables, which it can't change.
 - **What is the event source, what is the listener?** The button is the source; it creates an `ActionEvent` and calls `handle()` on every registered listener.
 - **`setOnAction` vs. `addEventHandler`?** `setOnAction` sets exactly one handler (replacing the old one). `addEventHandler` adds one more.
+
+---
+
+## Entry 7 – Cover display and ID3 tags (2026-12-08)
+
+### Why
+The cover was never shown and every song said "Unbekannter Interpret". This is not a bug in the program: the MP3 files in `Player/music` are downloads without ID3 tags and without an embedded cover. Übung 3 & 4 asks for the current song "inkl. Coverbild", so the cover handling was made more robust, and real covers can now be shown.
+
+### Where the cover comes from
+- The cover is stored **inside the MP3 file**, in the ID3v2 frame **APIC** (VL 02). ID3v1 cannot hold an image.
+- `PlaylistManager.createTrack` reads it with mp3agic: `id3v2Tag.getAlbumImage()` returns the image bytes, which are stored in `Track.cover`.
+- `CoverPane` turns the bytes into a JavaFX `Image`. If there is no cover, or JavaFX can't read the format (e.g. WebP), the placeholder icon is shown.
+
+### What changed
+| File | Change | Why |
+|---|---|---|
+| `PlaylistManager` | Title, artist and album come from ID3v2 first; an empty field falls back to ID3v1 (`firstNonEmpty(...)`) | Before, as soon as a file had an ID3v2 tag, values that only existed in ID3v1 were lost |
+| `PlaylistManager` | If the MP3 has no cover, `cover.jpg`, `cover.png`, `folder.jpg` or `folder.png` in the song's folder is used (`readFolderCover(...)`) | Fallback cover per folder/album, like the attribute `coverFile` of the playlist in VL 02 |
+| `CoverPane` | `new Image(stream, 600, 600, true, true)` | Embedded covers are often 3000 px; loading them scaled down saves memory (about 36 MB per 3000×3000 image). The ratio is kept and the image is scaled smoothly |
+| `MP3PlayerTest` | New tests `ohneCoverIstCoverNull` and `coverJpgImOrdnerWirdAlsErsatzCoverGenommen` | Cover loading is tested without a real audio file |
+
+Checked: all 7 unit tests pass. With a real MP3 that has the title + cover in ID3v2 and only the artist + album in ID3v1, all four values are read correctly.
+
+### How to add covers to the MP3s (Mp3tag)
+1. Tools → Options → Tags → Mpeg: write **ID3v2.3 UTF-16** only (mp3agic reads it most reliably).
+2. Open the `music` folder.
+3. Select all → Convert → **Filename - Tag** with `%artist% - %title%` (our file names already have this form).
+4. Right-click the cover field → Add cover. Square JPG or PNG, 500–1000 px, under 500 KB. **No WebP**.
+5. Save (Ctrl+S).
+
+Quick test without Mp3tag: put any square `cover.jpg` into `Player/music/`; all songs without an own cover then show it.
+
+### Still to do
+- Check in 2–3 royalty-free, tagged MP3s with covers (e.g. in `MP3PlayerFX/music/`), because `Player/music` is not in Git.
+- Übung 8: the song change will come from the playback thread, so `CoverPane.update(...)` must then be called via `Platform.runLater(...)`.
+
+### Possible questions
+- **Why can't ID3v1 have a cover?** ID3v1 is a fixed 128-byte block at the end of the file with only text fields. Images only exist in ID3v2 (frame APIC).
+- **Why is the image scaled down when loading and not only by the `ImageView`?** The `ImageView` only scales the display; the full image would still be in memory. The `Image` constructor with a size decodes it smaller right away.
+- **Why is the cover stored as `byte[]` in `Track` and not as `Image`?** `Track` is a business class and must not know JavaFX. The presentation layer turns the bytes into an `Image`.
+
+---
+
+## Entry 8 – Übung 7: Concurrency (2026-12-08)
+
+### What the sheet asks
+1. **Playback in its own thread:** use Minim *blocking* again (`new SimpleMinim()` without `true`) and move the `play()` call of the `SimpleAudioPlayer` into a thread that the **player itself** starts.
+2. **Automatic playback:** when a song ends, the thread starts the next one. Only if the song really ended, not if it was stopped, paused or skipped. Shuffle and repeat decide what happens at the end of the playlist.
+3. **Load the playlist concurrently** with a class from `javafx.concurrent`, not in `init()` (there is no Application Thread yet).
+
+### How the playback thread works (`MP3Player`)
+- `SimpleAudioPlayer.play()` in blocking mode starts the song and then waits (checks `isPlaying()` every 250 ms) until the song **ends** or someone calls **`pause()`**.
+- `startPlaybackThread()` starts a new daemon thread `MP3Player-Wiedergabe-<n>` that calls `play()`. When `play()` returns, the thread calls `playbackEnded(id)`.
+- **Ended or interrupted?** Every playback thread gets a number (`playbackId`). Pause, Stop, Skip, a new song or a new playlist all go through `haltPlayback()`, which **increases the number** and pauses the audio player. When a thread ends and its number is no longer the current one, it was interrupted → nothing happens. If the number still matches, the song ended naturally → `moveToNext()`:
+  - next song in the order, or
+  - at the end of the playlist: with **repeat** back to the start (with **shuffle** a new random order for the new round), without repeat **stop** (time back to 0:00, play button shows "Play").
+- **Thread safety:** the public methods are `synchronized`, because they are called from two threads: the JavaFX thread (buttons, display) and the playback thread (song end). No method waits for a thread (`join`), so there can be no deadlock.
+- The old 200 ms polling `player.update()` and the guess "stopped less than 1 s before the end = song over" are gone.
+
+Also fixed in this step:
+- **Broken MP3:** if Minim can't open a file, `load()` shows "Datei kann nicht abgespielt werden" instead of crashing with a `NullPointerException`.
+- **Shuffle on an empty playlist** no longer creates an invalid order `[0]`.
+- New method `hasPlaylist()` (as in VL 06).
+
+### Loading the playlist step by step (`PlaylistLoader`, new)
+- `PlaylistLoader.loadM3u(file)` gives the player an **empty playlist** with the file's name right away and starts a `javafx.concurrent.Task<List<Track>>` in a daemon thread `Playlist-Laden`.
+- `call()` (background thread) first reads only the entries of the M3U (`PlaylistManager.readPlaylistEntries`, fast), then loads one track after the other (`PlaylistManager.loadTrack`, mp3agic).
+- **Extension from the sheet ("Playlist füllt sich Schritt für Schritt"):** every 5 songs the task calls `updateValue(List.copyOf(loaded))`. A listener on `task.valueProperty()` runs on the Application Thread and appends the new tracks with `player.addTrack(target, track)`. The first songs appear and can be played while the rest is still loading. A copy is passed so the GUI never sees a list that is still being changed.
+- `updateMessage("Lade 12/34 ...")` + `updateProgress(...)`: the `PlaylistView` shows the progress next to the playlist name (`statusLabel` bound to `statusProperty()`).
+- `MP3Player.addTrack(target, track)`: ignores the track if another playlist was set in the meantime. With shuffle the new track goes to a random position after the current song.
+- Opening another playlist while one is loading **cancels** the old task (`cancel()`, checked with `isCancelled()` in the loop).
+- Missing files are reported at the end ("3 Song(s) aus default.m3u nicht gefunden").
+- `MP3PlayerGUI.init()` only creates the business objects. `start()` shows the window first, then finds `default.m3u` (`findDefaultPlaylist`) and loads it with the `PlaylistLoader`. "Playlist oeffnen" uses the same loader. This matches the sheet: the FX concurrent classes need the Application Thread, so the loading moved from `init()` into the controller part of the GUI.
+
+### Messages from other threads
+Error messages can now come from the playback thread (e.g. a missing file at auto-advance) or from the loading thread. A view may only be changed on the Application Thread, so `MP3PlayerGUI` passes this handler to both business classes:
+```java
+Consumer<String> threadSafeMessage = message -> Platform.runLater(() -> showMessage(message));
+```
+The business classes still don't know JavaFX.
+
+### What the timeline still does
+The 200 ms `Timeline` now only **displays** the state (position, current song, play icon). Übung 8 replaces it with properties and listeners.
+
+### Tested
+The whole project (including all JavaFX classes) compiles with the JavaFX 21 and JUnit 5.12 jars from the Gradle cache; all **9 unit tests** pass (new: `readPlaylistEntries…`, `findDefaultPlaylist…`).
+
+Without a sound card, with a simulated `SimpleAudioPlayer` that blocks like the original (16 scenarios, all OK): auto-advance a → b → c and stop at the end; pause does not advance and play continues at the same position; stop does not advance; skip while playing starts exactly one new song; repeat starts again at the first song; shuffle + repeat plays every song once per round; a broken file gives a message; changing the playlist while playing stops without advancing; after 120 fast clicks exactly one playback thread is running. Step-by-step loading (6 more scenarios): playback can start after the first songs; auto-advance runs into songs that were added later; tracks for an old playlist are dropped; with shuffle every added song appears exactly once in the order. Please also test with real audio: `.\gradlew run`.
+
+### Possible questions
+- **Why is the thread started in the player and not in the GUI?** Play, Skip, Skip back and auto-advance all need it, and the console version could use it too. The sheet says so as well.
+- **Why the number and not just a boolean?** A boolean "stopped" would be reset by the next play. With a number, an old thread that ends late can't be mistaken for the current one.
+- **Why `Task` for loading but a normal `Thread` for playing?** The `Task` belongs to the GUI and is synchronised with the Application Thread (`setOnSucceeded`). The player is a business class and must not use JavaFX.
+- **Why daemon threads?** So they don't keep the program running after the window is closed.
+- **Why not `interrupt()` (VL 07) to end the playback thread?** `SimpleAudioPlayer.play()` catches the `InterruptedException` of its `Thread.sleep` and keeps waiting while the song plays. Only `pause()` makes it return. That's why the player pauses the audio and marks the thread as outdated with the number.
+- **Why `updateValue` with a copy of the list?** `updateValue` hands the object to the Application Thread later. If it were the list that the task keeps filling, the GUI could read it while it is being changed.
+
+---
+
+## Entry 9 – Übung 8: Beans & Binding (2026-12-08)
+
+### What the sheet asks
+1. **Track information:** the player offers an observable property with the current track; the views register listeners and show the new track. Concurrent processes must not change the view directly.
+2. **Playing time:** show it with a slider and a label. Variante 1: the player updates a time property every x ms. Variante 2: a `ScheduledService` in the GUI.
+3. **State:** the player defines its states as an enum and offers a state property, so the GUI can react, e.g. when the last song is over (time 0, play icon).
+4. Try binding at least for the playlist: synchronise your own playlist with the observable list of the UI model.
+
+### How it is solved
+**The player is a JavaFX bean** (`MP3Player`). Every value the GUI shows is a property, built with the **wrapper pattern from VL 08**: inside the class a `ReadOnly…Wrapper`, outside only the `ReadOnly…Property` (`getReadOnlyProperty()`). The GUI can observe the player but can only change it through its methods (`play()`, `skip()`, …).
+
+| Property | Type | Who uses it |
+|---|---|---|
+| `currentTrackProperty()` | `Track` | `CoverPane` (title, artist, cover), `PlaylistView` (`:current` row) |
+| `stateProperty()` | `PlayerState` (new enum `PLAYING`, `PAUSED`, `STOPPED`) | `ControlPane` (play/pause icon) |
+| `positionProperty()` | ms, every 250 ms | `ProgressPane` (slider + label) |
+| `lengthProperty()` | ms | `ProgressPane` (slider max, length label) |
+| `shuffleProperty()`, `repeatProperty()` | boolean | `ControlPane` (toggle buttons in both views) |
+| `volumeProperty()` | 0..1 | `VolumePane` (both views stay in sync) |
+| `hasTracksProperty()` | boolean | `ControlPane`: play buttons disabled without tracks (`:disabled` icons) |
+| `playlistProperty()` | `Playlist` | `PlaylistView` (name + binding of the list) |
+
+**Track change – Variante 1 "Daten setzen":** `CoverPane` gets the new `Track` object and sets title, artist and cover with the setters of the labels/`ImageView`. This fits, because a track's data never changes.
+
+**Playing time – Variante 1:** the player has one more thread, `MP3Player-Position`, that sets `position` every 250 ms while a song plays. Each change creates two `Integer` objects (old and new value), as the sheet mentions; that's fine for 4 changes per second. `close()` ends the thread with **`interrupt()`** (VL 07): here it works, because it is our own `Thread.sleep`.
+
+**State:** `PLAYING` when a playback thread starts, `PAUSED` after `pause()`, `STOPPED` after `stop()`, after the last song (time 0 → the play icon comes back by itself), and when a file can't be played. Between two songs it stays `PLAYING` (no flicker).
+
+**Thread safety – `FxThread.observe(property, action)` (new):** the properties are also changed from the playback and the position thread, and a `ChangeListener` runs in the thread that makes the change. Views may only be changed on the Application Thread, so `observe` puts every update into it with `Platform.runLater` (directly if already on it). It uses the value at the time the update runs, so quickly following changes from different threads can never show an old value. It also calls `action` once right away, so the display is correct from the start.
+
+**Binding:**
+- `Playlist` now keeps its tracks in an `ObservableList` (`FXCollections`). `PlaylistView` synchronises the `ListView` with it: `Bindings.bindContent(listView.getItems(), playlist.getTracks())` (and `unbindContent` when the playlist changes). Tracks that the step-by-step loading adds appear by themselves.
+- `ProgressPane`: the time label is bound to the slider: `positionLabel.textProperty().bind(Bindings.createStringBinding(…, slider.valueProperty()))`. It also shows the time while you drag.
+- `PlaylistView`: the loading status label is bound to the task (`statusProperty()`).
+
+**The 200 ms `Timeline` is gone**, and so are all `update()` methods of the views. Nothing polls the player any more.
+
+The business classes only use `javafx.beans` and `javafx.collections` (module `javafx.base`, no GUI classes). They still don't know views, controls or `Platform`.
+
+### Also done
+- **F8:** without tracks the play buttons are disabled.
+- **F9:** seeking also works with the keyboard (arrow keys, Home, End on the slider).
+- **F10:** `TrackCell` creates its labels once and only sets the texts in `updateItem` (cells are reused, VL 09).
+
+### Tested
+- The whole project compiles with JavaFX 21 without warnings; **12 unit tests** pass. New: the player reports track, state, length, shuffle, repeat, volume and playlist through its properties; a track added step by step is reported; `Playlist` reports new tracks through its `ObservableList`.
+- Simulated playback: events in the order `track:a → PLAYING → track:b → STOPPED`; the position is reported and is 0 at the end; pause → `PAUSED`, stop → `STOPPED`; `close()` ends the position thread. The events really come from the threads `MP3Player-Wiedergabe` and `MP3Player-Position`, which is why `FxThread` is needed.
+- Please test with real audio: `.\gradlew run` (time runs, play icon switches back after the last song, both views stay in sync).
+
+### Possible questions
+- **Why `ReadOnly…Wrapper`?** The GUI should only observe the player. If it could call `set()` on the property, it could change the state without the player's logic (e.g. set `PLAYING` without starting a thread).
+- **Why `Platform.runLater` and not `bind()` from the player to a label?** A binding would change the label in the thread that changes the property, i.e. in the playback thread. JavaFX allows changes to the scene only on the Application Thread.
+- **Why Variante 1 for the time?** The player knows the real position of the audio player; the GUI doesn't have to count along. The time stays correct after seeking or pausing.
+- **Why may the business layer use `javafx.beans`?** It is the bean/property mechanism of Java (like `PropertyChangeSupport`), not GUI code. The model stays usable without a window, see the unit tests.
+- **`ChangeListener` vs. `InvalidationListener`?** A `ChangeListener` gets the old and new value and is only called when the value really changes; an `InvalidationListener` only learns that the value is no longer valid.
+

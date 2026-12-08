@@ -11,21 +11,19 @@ import javafx.scene.layout.VBox;
  * Haupt-View "Player": Navigation oben, Cover in der Mitte, darunter
  * Fortschritt und Bedienleiste. Fehlermeldungen liegen als eigene Ebene
  * (StackPane) ueber dem Inhalt.
+ *
+ * Seit Uebung 8 aktualisieren sich die Komponenten selbst ueber Listener an
+ * den Properties des Players; die View muss nichts mehr abfragen.
  */
 public class PlayerView extends StackPane {
 
-    private MP3Player player;
-    private CoverPane coverPane;
-    private ProgressPane progressPane;
-    private ControlPane controlPane;
     private SnackBar snackBar;
 
     public PlayerView(MP3Player player, Runnable showPlayer, Runnable showPlaylist) {
-        this.player = player;
         getStyleClass().add("player-view");
-        coverPane = new CoverPane();
-        progressPane = new ProgressPane(player);
-        controlPane = new ControlPane(player);
+        CoverPane coverPane = new CoverPane(player);
+        ProgressPane progressPane = new ProgressPane(player);
+        ControlPane controlPane = new ControlPane(player);
 
         VBox bottom = new VBox(12, progressPane, controlPane);
         bottom.setPadding(new Insets(16, 0, 0, 0));
@@ -46,12 +44,6 @@ public class PlayerView extends StackPane {
         StackPane.setMargin(snackBar, new Insets(0, 16, 96, 16));
 
         getChildren().addAll(content, snackBar);
-    }
-
-    public void update() {
-        coverPane.update(player.getCurrentTrack());
-        progressPane.update();
-        controlPane.update();
     }
 
     public void showMessage(String message) {

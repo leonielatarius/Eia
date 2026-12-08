@@ -1,12 +1,11 @@
 package de.hsrm.mi.enia.mp3player.presentation;
 
 import java.io.File;
-import java.util.List;
 
 import de.hsrm.mi.enia.mp3player.business.MP3Player;
 import de.hsrm.mi.enia.mp3player.business.Playlist;
-import de.hsrm.mi.enia.mp3player.business.PlaylistManager;
 import de.hsrm.mi.enia.mp3player.business.Track;
+import javafx.beans.binding.Bindings;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -28,6 +27,11 @@ import javafx.stage.FileChooser;
  * Haupt-View "Playlist": Liste aller Songs, der aktuelle ist hervorgehoben.
  * Ein Klick auf einen Song spielt ihn ab. Fehlermeldungen liegen als eigene
  * Ebene (StackPane) ueber dem Inhalt.
+ *
+ * Uebung 8: die Items der ListView sind per Bindings.bindContent mit der
+ * ObservableList der Playlist synchronisiert. Neue Tracks (schrittweises
+ * Laden) erscheinen dadurch von selbst. Songwechsel kommen ueber das
+ * currentTrackProperty des Players.
  */
 public class PlaylistView extends StackPane {
 
@@ -35,25 +39,29 @@ public class PlaylistView extends StackPane {
     private static final PseudoClass CURRENT = PseudoClass.getPseudoClass("current");
 
     private MP3Player player;
-    private PlaylistManager playlistManager;
+    // laedt Playlisten nebenlaeufig (Uebung 7)
+    private PlaylistLoader playlistLoader;
     private Label nameLabel;
     private ListView<Track> listView;
-    private ControlPane controlPane;
     private SnackBar snackBar;
-    // was zuletzt angezeigt wurde, damit die Liste nur bei Aenderungen neu gezeichnet wird
-    private Playlist shownPlaylist;
-    private int shownIndex = -1;
+    // die Playlist, an deren Tracks die ListView gerade gebunden ist
+    private Playlist boundPlaylist;
 
-    public PlaylistView(MP3Player player, PlaylistManager playlistManager, Runnable showPlayer,
+    public PlaylistView(MP3Player player, PlaylistLoader playlistLoader, Runnable showPlayer,
             Runnable showPlaylist) {
         this.player = player;
-        this.playlistManager = playlistManager;
+        this.playlistLoader = playlistLoader;
 
         getStyleClass().add("playlist-view");
 
         nameLabel = new Label();
         nameLabel.getStyleClass().add("headline");
         nameLabel.setMinWidth(0);
+        // Fortschritt beim Laden, z.B. "Lade 12/34 ...", per Binding an die Task
+        Label statusLabel = new Label();
+        statusLabel.getStyleClass().add("time-label");
+        statusLabel.setMinWidth(Label.USE_PREF_SIZE);
+        statusLabel.textProperty().bind(playlistLoader.statusProperty());
         Button openButton = new Button("Playlist oeffnen");
         openButton.getStyleClass().add("text-button");
         openButton.setId("open-playlist-button");
@@ -61,7 +69,7 @@ public class PlaylistView extends StackPane {
         openButton.setOnAction(e -> openPlaylist());
         HBox spacer = new HBox();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox header = new HBox(8, nameLabel, spacer, openButton);
+        HBox header = new HBox(8, nameLabel, statusLabel, spacer, openButton);
         header.setAlignment(Pos.CENTER_LEFT);
         header.setPadding(new Insets(0, 0, 12, 0));
 
@@ -73,7 +81,7 @@ public class PlaylistView extends StackPane {
             }
         });
 
-        controlPane = new ControlPane(player);
+        ControlPane controlPane = new ControlPane(player);
         controlPane.setPadding(new Insets(12, 0, 0, 0));
 
         // Ebene 1: der eigentliche Inhalt
@@ -91,25 +99,33 @@ public class PlaylistView extends StackPane {
         StackPane.setMargin(snackBar, new Insets(0, 16, 64, 16));
 
         getChildren().addAll(content, snackBar);
-    }
 
-    public void update() {
-        Playlist playlist = player.getPlaylist();
-        if (playlist != shownPlaylist) {
-            shownPlaylist = playlist;
-            listView.getItems().setAll(playlist == null ? List.of() : playlist.getTracks());
-            nameLabel.setText(playlist == null ? "Keine Playlist" : playlist.getName());
-        }
-        // Liste neu zeichnen, wenn ein anderer Song laeuft (Hervorhebung wandert mit)
-        if (player.getCurrentIndex() != shownIndex) {
-            shownIndex = player.getCurrentIndex();
-            listView.refresh();
-        }
-        controlPane.update();
+        // ---- Uebung 8: Listener an den Properties des Players ----
+        FxThread.observe(player.playlistProperty(), this::showPlaylist);
+        // anderer Song -> Zeilen neu zeichnen, damit die Hervorhebung :current mitwandert
+        FxThread.observe(player.currentTrackProperty(), track -> listView.refresh());
     }
 
     public void showMessage(String message) {
         snackBar.show(message);
+    }
+
+    /**
+     * Bindet die ListView an die Tracks der neuen Playlist (Binding statt
+     * Kopieren): jede Aenderung der Playlist erscheint sofort in der Liste.
+     */
+    private void showPlaylist(Playlist playlist) {
+        if (boundPlaylist != null) {
+            Bindings.unbindContent(listView.getItems(), boundPlaylist.getTracks());
+        }
+        boundPlaylist = playlist;
+        if (playlist == null) {
+            listView.getItems().clear();
+            nameLabel.setText("Keine Playlist");
+            return;
+        }
+        Bindings.bindContent(listView.getItems(), playlist.getTracks());
+        nameLabel.setText(playlist.getName());
     }
 
     private void playTrack(int index) {
@@ -124,21 +140,40 @@ public class PlaylistView extends StackPane {
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("M3U-Playlist", "*.m3u"));
         File file = chooser.showOpenDialog(getScene().getWindow());
         if (file != null) {
-            player.setPlaylist(playlistManager.getPlaylist(file.getPath()));
+            // nicht im Application Thread laden, sonst friert das Fenster bei grossen Playlisten ein
+            playlistLoader.loadM3u(file);
         }
     }
 
     /**
      * Eine Zeile der Liste: Titel, Interpret und Laenge. Der aktuelle Song bekommt
      * die Pseudo-Klasse :current, das Hervorheben uebernimmt application.css.
+     * Die Labels werden einmal pro Zelle angelegt; updateItem setzt nur die Texte
+     * (Zellen werden von der ListView wiederverwendet, VL 09).
      */
     private class TrackCell extends ListCell<Track> {
+
+        private Label title = new Label();
+        private Label artist = new Label();
+        private Label length = new Label();
+        private HBox row;
 
         TrackCell() {
             getStyleClass().add("track-cell");
             // verhindert horizontales Scrollen bei langen Titeln, sie werden stattdessen gekuerzt
             setPrefWidth(0);
             setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+
+            title.getStyleClass().add("track-title");
+            artist.getStyleClass().add("track-artist");
+            length.getStyleClass().add("track-length");
+            length.setMinWidth(Label.USE_PREF_SIZE);
+            VBox texts = new VBox(2, title, artist);
+            texts.setMinWidth(0);
+            HBox.setHgrow(texts, Priority.ALWAYS);
+            row = new HBox(8, texts, length);
+            row.setAlignment(Pos.CENTER_LEFT);
+
             // nur ein Klick auf einen Song spielt ihn ab (nicht auf Scrollbar oder leere Flaeche)
             setOnMouseClicked(e -> {
                 if (!isEmpty() && e.getButton() == MouseButton.PRIMARY) {
@@ -155,22 +190,10 @@ public class PlaylistView extends StackPane {
                 setGraphic(null);
                 return;
             }
-            pseudoClassStateChanged(CURRENT, getIndex() == player.getCurrentIndex());
-
-            Label title = new Label(track.getTitle());
-            title.getStyleClass().add("track-title");
-            Label artist = new Label(track.getArtist().isEmpty() ? "Unbekannter Interpret" : track.getArtist());
-            artist.getStyleClass().add("track-artist");
-            VBox texts = new VBox(2, title, artist);
-            texts.setMinWidth(0);
-            HBox.setHgrow(texts, Priority.ALWAYS);
-
-            Label length = new Label(Track.formatTime(track.getLength()));
-            length.getStyleClass().add("track-length");
-            length.setMinWidth(Label.USE_PREF_SIZE);
-
-            HBox row = new HBox(8, texts, length);
-            row.setAlignment(Pos.CENTER_LEFT);
+            pseudoClassStateChanged(CURRENT, track == player.currentTrackProperty().get());
+            title.setText(track.getTitle());
+            artist.setText(track.getArtist().isEmpty() ? "Unbekannter Interpret" : track.getArtist());
+            length.setText(Track.formatTime(track.getLength()));
             setGraphic(row);
         }
     }

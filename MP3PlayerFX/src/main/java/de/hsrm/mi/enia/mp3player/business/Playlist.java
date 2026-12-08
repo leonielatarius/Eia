@@ -1,12 +1,19 @@
 package de.hsrm.mi.enia.mp3player.business;
 
-import java.util.ArrayList;
-import java.util.List;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 
+/**
+ * Eine Playlist mit Namen und den Tracks in ihrer Reihenfolge.
+ *
+ * Uebung 8: die Tracks liegen in einer ObservableList (javafx.collections,
+ * kein GUI-Code). Die ListView der PlaylistView synchronisiert sich per
+ * Binding mit dieser Liste, so erscheint jeder neu geladene Track sofort.
+ */
 public class Playlist {
 
     private String name;
-    private List<Track> tracks = new ArrayList<>();
+    private ObservableList<Track> tracks = FXCollections.observableArrayList();
 
     public Playlist(String name) {
         this.name = name;
@@ -24,7 +31,8 @@ public class Playlist {
         return tracks.get(index);
     }
 
-    public List<Track> getTracks() {
+    /** Die Tracks als beobachtbare Liste, z.B. fuer ein Binding an eine ListView. */
+    public ObservableList<Track> getTracks() {
         return tracks;
     }
 
